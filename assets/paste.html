@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Beam — Clipboard</title>
+
+<style>
+    * { box-sizing: border-box; }
+
+    body {
+        background: #101114;
+        color: #eee;
+        font-family: system-ui, sans-serif;
+        max-width: 480px;
+        margin: auto;
+        padding: 32px 24px;
+    }
+
+    h1 { color: #a6e4bb; }
+
+    p { color: #999da6; }
+
+    textarea {
+        width: 100%;
+        min-height: 260px;
+        padding: 16px;
+        background: #1e2025;
+        color: #eee;
+        border: 1px solid #34363d;
+        border-radius: 12px;
+        font-size: 16px;
+        resize: vertical;
+    }
+
+    button {
+        width: 100%;
+        margin-top: 12px;
+        padding: 16px;
+        border: 0;
+        border-radius: 12px;
+        background: #a6e4bb;
+        color: #142b1c;
+        font-weight: 600;
+        font-size: 16px;
+    }
+
+    button:disabled { opacity: 0.4; }
+</style>
+</head>
+
+<body>
+<h1>Beam</h1>
+<h2>Send to Mac clipboard</h2>
+<p>Paste or type something below.</p>
+
+<textarea id="content"
+          placeholder="Paste text here..."
+          autocomplete="off"
+          spellcheck="false"></textarea>
+
+<button id="send">Copy to Mac</button>
+
+<p id="status">Ready.</p>
+
+<script>
+    const content = document.getElementById("content");
+    const status = document.getElementById("status");
+    const send = document.getElementById("send");
+
+    send.onclick = async () => {
+        if (!content.value) {
+            status.textContent = "Enter some text first.";
+            return;
+        }
+
+        send.disabled = true;
+        status.textContent = "Sending...";
+
+        try {
+            const response = await fetch(
+                location.pathname,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "text/plain"
+                    },
+                    body: content.value
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    `Transfer failed (${response.status})`
+                );
+            }
+
+            status.textContent = "Copied to Mac!";
+            content.value = "";
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            send.disabled = false;
+        }
+    };
+</script>
+</body>
+</html>

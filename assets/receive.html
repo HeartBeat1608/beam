@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Beam - Flash send to local devices</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #101114;
+      color: #f0f1f3;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      max-width: 440px;
+      padding: 32px 24px;
+      margin: auto;
+    }
+
+    h1 {
+      font-size: 36px;
+      margin-bottom: 4px;
+    }
+
+    p {
+      color: #999da6;
+    }
+
+    .picker {
+      display: block;
+      border: 1px dashed #50545d;
+      border-radius: 16px;
+      padding: 36px 16px;
+      margin: 32px 0 16px;
+      text-align: center;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+
+    input {
+      display: none;
+    }
+
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 600;
+      margin-top: 12px;
+      background: #a6e4bb;
+      color: #142b1c;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+    }
+
+    #cancel {
+      background: #25272d;
+      color: #ddd;
+    }
+
+    progress {
+      width: 100%;
+      height: 10px;
+      accent-color: #a6e4bb;
+      margin-top: 20px;
+    }
+
+    #status {
+      max-height: 48px;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      border-top: 1px solid #303238;
+      padding-top: 20px;
+      margin-top: 32px;
+      text-align: center;
+      color: #888d96;
+      font-size: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Beam</h1>
+  <p>Direct transfer to your Mac.</p>
+
+  <label class="picker">
+    <span id="filename">Choose a file</span>
+    <input type="file" id="file" multiple>
+  </label>
+
+  <progress id="progress" value="0" max="100"></progress>
+  <p id="status">Ready to transfer.</p>
+
+  <button id="send" disabled>Send to Mac</button>
+  <button id="cancel" disabled>Cancel transfer</button>
+
+  <footer>Local connection &middot; No cloud</footer>
+
+  <script>
+
+    const input = document.getElementById("file");
+    const name = document.getElementById("filename");
+    const progress = document.getElementById("progress");
+    const status = document.getElementById("status");
+    const send = document.getElementById("send");
+    const cancel = document.getElementById("cancel");
+
+    let active = null;
+    let cancelled = false;
+    let running = false;
+
+    input.onchange = () => {
+      const files = Array.from(input.files);
+
+      const total = files.reduce(
+        (sum, file) => sum + file.size, 0
+      );
+
+      name.textContent = files.length
+        ? `${files.length} selected · ${(total / 1048576).toFixed(2)
+        } MiB`
+        : "Choose files";
+
+      progress.value = 0;
+      send.disabled = !files.length;
+      status.textContent = "Ready to transfer.";
+    };
+
+    function upload(file, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+
+        active = xhr;
+
+        xhr.upload.onprogress = event => {
+          onProgress(event.loaded);
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error(
+              xhr.responseText
+              || `HTTP ${xhr.status}`
+            ));
+          }
+        };
+
+        xhr.onerror = () => {
+          reject(new Error("Connection interrupted"));
+        };
+
+        xhr.onabort = () => {
+          reject(new Error("Transfer cancelled"));
+        };
+
+        xhr.onloadend = () => {
+          if (active === xhr) active = null;
+        };
+
+        xhr.open("POST", location.pathname);
+
+        xhr.setRequestHeader(
+          "Content-Type",
+          "application/octet-stream"
+        );
+
+        xhr.setRequestHeader(
+          "X-File-Name",
+          encodeURIComponent(file.name)
+        );
+
+        xhr.setRequestHeader(
+          "X-File-Size",
+          String(file.size)
+        );
+
+        xhr.send(file);
+      });
+    }
+
+    send.onclick = async () => {
+      const files = Array.from(input.files);
+
+      if (!files.length || running) return;
+
+      running = true;
+      cancelled = false;
+
+      send.disabled = true;
+      input.disabled = true;
+      cancel.disabled = false;
+
+      progress.value = 0;
+
+      const total = files.reduce(
+        (sum, file) => sum + file.size, 0
+      );
+
+      let completed = 0;
+      let transferred = 0;
+
+      try {
+        for (const file of files) {
+          if (cancelled) {
+            throw new Error("Transfer cancelled");
+          }
+
+          await upload(file, loaded => {
+            const percent = total > 0
+              ? (transferred + loaded) / total * 100
+              : completed / files.length * 100;
+
+            progress.value = percent;
+
+            status.textContent =
+              `${completed + 1}/${files.length} · `
+              + `${percent.toFixed(1)}% · `
+              + file.name;
+          });
+
+          transferred += file.size;
+          completed++;
+
+          progress.value = total > 0
+            ? transferred / total * 100
+            : completed / files.length * 100;
+        }
+
+        progress.value = 100;
+
+        status.textContent =
+          `${completed} files transferred successfully.`;
+
+        input.value = "";
+        name.textContent = "Choose more files";
+      } catch (error) {
+        status.textContent =
+          `${error.message}. `
+          + `${completed}/${files.length} files confirmed.`;
+
+        // Avoid automatically retrying files that
+        // were already saved successfully.
+        input.value = "";
+        name.textContent = "Choose remaining files";
+      } finally {
+        active = null;
+        running = false;
+        input.disabled = false;
+        cancel.disabled = true;
+        send.disabled = !input.files.length;
+      }
+    };
+
+    cancel.onclick = () => {
+      cancelled = true;
+
+      if (active) {
+        active.abort();
+      }
+    };
+  </script>
+</body>
+
+</html>

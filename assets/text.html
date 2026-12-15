@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Beam — Text</title>
+
+<style>
+    * { box-sizing: border-box; }
+
+    body {
+        background: #101114;
+        color: #eee;
+        font-family: system-ui, sans-serif;
+        max-width: 480px;
+        margin: auto;
+        padding: 32px 24px;
+    }
+
+    h1 { color: #a6e4bb; }
+
+    p { color: #999da6; }
+
+    textarea {
+        width: 100%;
+        min-height: 260px;
+        padding: 16px;
+        background: #1e2025;
+        color: #eee;
+        border: 1px solid #34363d;
+        border-radius: 12px;
+        font-family: monospace;
+        font-size: 16px;
+        resize: vertical;
+    }
+
+    button {
+        width: 100%;
+        margin-top: 12px;
+        padding: 16px;
+        border: 0;
+        border-radius: 12px;
+        background: #a6e4bb;
+        color: #142b1c;
+        font-weight: 600;
+        font-size: 16px;
+    }
+
+    button:disabled { opacity: 0.4; }
+</style>
+</head>
+
+<body>
+<h1>Beam</h1>
+<h2>Shared text</h2>
+<p>Text sent directly from your Mac.</p>
+
+<textarea id="content" readonly></textarea>
+
+<button id="copy" disabled>Copy text</button>
+
+<p id="status">Loading...</p>
+
+<script>
+    const content = document.getElementById("content");
+    const status = document.getElementById("status");
+    const copy = document.getElementById("copy");
+
+    async function load() {
+        try {
+            const response = await fetch(
+                location.pathname + "/raw",
+                { cache: "no-store" }
+            );
+
+            if (!response.ok) {
+                throw new Error("Could not load text");
+            }
+
+            content.value = await response.text();
+
+            copy.disabled = false;
+            status.textContent = "Ready to copy.";
+        } catch {
+            status.textContent = "Session unavailable.";
+        }
+    }
+
+    copy.onclick = async () => {
+        try {
+            if (navigator.clipboard && isSecureContext) {
+                await navigator.clipboard.writeText(
+                    content.value
+                );
+
+                status.textContent = "Copied.";
+                return;
+            }
+        } catch {}
+
+        content.focus();
+        content.select();
+        content.setSelectionRange(
+            0, content.value.length
+        );
+
+        let copied = false;
+
+        try {
+            copied = document.execCommand("copy");
+        } catch {}
+
+        status.textContent = copied
+            ? "Copied."
+            : "Text selected. Use your phone's Copy menu.";
+    };
+
+    load();
+</script>
+</body>
+</html>
