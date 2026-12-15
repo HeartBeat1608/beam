@@ -103,8 +103,13 @@ fn ensure_private_directory(path: &Path) -> Result<()> {
         bail!("Invalid configuration directory");
     }
 
-    if metadata.permissions().mode() & 0o700 != 0 {
-        bail!("Configuration directory is not private: {}", path.display());
+    let mode = metadata.permissions().mode();
+    if mode & 0o777 != 0o700 {
+        bail!(
+            "Configuration directory is not private: ({:o}) {}",
+            mode & 0o777,
+            path.display()
+        );
     }
 
     Ok(())
